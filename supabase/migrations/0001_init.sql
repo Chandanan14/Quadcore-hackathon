@@ -732,6 +732,16 @@ grant execute on function public.submit_proof_of_delivery(uuid, text, text, text
 grant execute on function public.track_shipment(text) to anon, authenticated;
 grant execute on function public.admin_set_role(uuid, public.user_role) to authenticated;
 
+-- Table privileges. RLS policies filter rows but do not grant table access.
+grant usage on schema public to authenticated;
+grant select, update on table public.profiles to authenticated;
+grant select, insert, update, delete on table public.suppliers to authenticated;
+grant select, insert, update, delete on table public.inventory_items to authenticated;
+grant select, insert, update, delete on table public.shipments to authenticated;
+grant select on table public.shipment_events to authenticated;
+grant select on table public.locations to authenticated;
+grant select on table public.proof_of_delivery to authenticated;
+
 -- ============================================================
 -- Realtime
 -- ============================================================

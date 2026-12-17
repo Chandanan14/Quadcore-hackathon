@@ -23,7 +23,8 @@ export function SetupNotice() {
           <ol className="mt-4 flex list-decimal flex-col gap-2 pl-5 text-sm">
             <li>Create a project at supabase.com.</li>
             <li>
-              Run <code className="rounded bg-muted px-1 font-mono text-xs">supabase/migrations/0001_init.sql</code> in
+              Run <code className="rounded bg-muted px-1 font-mono text-xs">supabase/migrations/0001_init.sql</code> and{' '}
+              <code className="rounded bg-muted px-1 font-mono text-xs">supabase/migrations/0002_grants.sql</code> in
               the SQL Editor.
             </li>
             <li>

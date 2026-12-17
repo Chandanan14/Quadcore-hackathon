@@ -60,6 +60,7 @@ lib/
   shipment-view.ts               -> v0 view-model helpers (status mapping, progress)
   image.ts                       -> proof-of-delivery photo resize
 supabase/migrations/0001_init.sql -> schema, RLS, RPCs, triggers, realtime publication
+supabase/migrations/0002_grants.sql -> table privileges for signed-in users
 proxy.ts                         -> Next 16 session refresh + route protection
 ```
 
@@ -73,7 +74,11 @@ proxy.ts                         -> Next 16 session refresh + route protection
 ### 2. Apply the database migration
 
 Open your Supabase project, go to **SQL Editor → New query**, paste the full contents of
-`supabase/migrations/0001_init.sql`, and click **Run**. The script is idempotent and can be re-run.
+`supabase/migrations/0001_init.sql`, and click **Run**. Then run `supabase/migrations/0002_grants.sql`
+the same way (skip it if `0001_init.sql` was run after these grants were added). Both scripts are
+idempotent and can be re-run.
+
+Existing databases created before the grants fix must run `0002_grants.sql` once.
 
 Alternatively, with the Supabase CLI:
 
@@ -152,7 +157,7 @@ npm test           # vitest unit tests (geo, risk, shipment view)
 1. Import the repository in Vercel. Framework preset: Next.js (auto-detected).
 2. Add environment variables in the Vercel project settings:
    `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
-3. Apply `supabase/migrations/0001_init.sql` to the production Supabase project (see step 2).
+3. Apply `supabase/migrations/0001_init.sql` and `0002_grants.sql` to the production Supabase project (see step 2).
 4. In Supabase **Authentication → URL Configuration**, add your production URL to Site URL and
    Redirect URLs.
 5. Deploy. Build command `npm run build`, output is handled by Next.js.
