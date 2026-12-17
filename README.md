@@ -90,6 +90,10 @@ Open your Supabase project, go to **SQL Editor → New query**, paste the full c
 Existing databases created before these fixes must run `0002_grants.sql`,
 `0003_track_public_fields.sql` and `0004_checkpoint2_inventory_prediction.sql` once.
 
+For a full hackathon demo dataset (12 shipments with GPS trails, timelines and proof of delivery,
+plus extra inventory demand patterns), run `supabase/seed/demo_data.sql` in the SQL Editor after
+the migrations. It is idempotent and keeps existing data. See `docs/DEMO_DATA.md`.
+
 Alternatively, with the Supabase CLI:
 
 ```bash
