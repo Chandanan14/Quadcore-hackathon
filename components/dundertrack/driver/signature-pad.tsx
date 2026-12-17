@@ -4,24 +4,33 @@ import { Eraser } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 
-export function SignaturePad({ onChange }: { onChange: (hasSignature: boolean) => void }) {
+export function SignaturePad({ onChange }: { onChange: (dataUrl: string | null) => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const drawing = useRef(false)
+
+  function paintBackground(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
+    ctx.save()
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.restore()
+  }
 
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
     const ratio = window.devicePixelRatio || 1
     const rect = canvas.getBoundingClientRect()
-    canvas.width = rect.width * ratio
-    canvas.height = rect.height * ratio
+    canvas.width = Math.max(1, rect.width * ratio)
+    canvas.height = Math.max(1, rect.height * ratio)
     const ctx = canvas.getContext('2d')
     if (!ctx) return
     ctx.scale(ratio, ratio)
+    paintBackground(canvas, ctx)
     ctx.lineWidth = 2.2
     ctx.lineCap = 'round'
     ctx.lineJoin = 'round'
-    ctx.strokeStyle = getComputedStyle(canvas).color
+    ctx.strokeStyle = '#0f172a'
   }, [])
 
   function position(e: React.PointerEvent<HTMLCanvasElement>) {
@@ -37,6 +46,8 @@ export function SignaturePad({ onChange }: { onChange: (hasSignature: boolean) =
     const { x, y } = position(e)
     ctx.beginPath()
     ctx.moveTo(x, y)
+    ctx.lineTo(x + 0.1, y + 0.1)
+    ctx.stroke()
   }
 
   function move(e: React.PointerEvent<HTMLCanvasElement>) {
@@ -49,7 +60,10 @@ export function SignaturePad({ onChange }: { onChange: (hasSignature: boolean) =
   }
 
   function end() {
-    if (drawing.current) onChange(true)
+    if (drawing.current) {
+      const canvas = canvasRef.current
+      if (canvas) onChange(canvas.toDataURL('image/png'))
+    }
     drawing.current = false
   }
 
@@ -57,8 +71,8 @@ export function SignaturePad({ onChange }: { onChange: (hasSignature: boolean) =
     const canvas = canvasRef.current
     const ctx = canvas?.getContext('2d')
     if (!canvas || !ctx) return
-    ctx.clearRect(0, 0, canvas.width, canvas.height)
-    onChange(false)
+    paintBackground(canvas, ctx)
+    onChange(null)
   }
 
   return (
@@ -73,7 +87,7 @@ export function SignaturePad({ onChange }: { onChange: (hasSignature: boolean) =
           onPointerUp={end}
           onPointerLeave={end}
         />
-        <span className="pointer-events-none absolute bottom-3 left-4 right-4 border-t border-muted-foreground/40 pt-1 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+        <span className="pointer-events-none absolute right-4 bottom-3 left-4 border-t border-muted-foreground/40 pt-1 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
           Recipient signature
         </span>
       </div>

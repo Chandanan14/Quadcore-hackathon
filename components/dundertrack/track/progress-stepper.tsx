@@ -1,15 +1,24 @@
 import { Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-const steps = [
-  { label: 'Order Placed', time: 'Dec 16, 4:12 PM' },
-  { label: 'Warehouse Dispatched', time: 'Dec 17, 7:40 AM' },
-  { label: 'In Transit', time: 'Dec 17, 8:05 AM' },
-  { label: 'Out for Delivery', time: 'Dec 17, 1:58 PM' },
-  { label: 'Delivered', time: 'Pending' },
+export type StepperStep = { label: string; time: string }
+
+const DEFAULT_STEPS: StepperStep[] = [
+  { label: 'Order Placed', time: '' },
+  { label: 'Driver Assigned', time: '' },
+  { label: 'Picked Up', time: '' },
+  { label: 'In Transit', time: '' },
+  { label: 'Delivered', time: '' },
 ]
 
-export function ProgressStepper({ current }: { current: number }) {
+export function ProgressStepper({
+  current,
+  steps = DEFAULT_STEPS,
+}: {
+  /** Index (0-based) of the step the shipment has reached. */
+  current: number
+  steps?: StepperStep[]
+}) {
   return (
     <ol className="flex flex-col gap-0 md:flex-row md:items-start" aria-label="Shipment progress">
       {steps.map((step, i) => {
@@ -46,7 +55,7 @@ export function ProgressStepper({ current }: { current: number }) {
                 {step.label}
               </span>
               <span className="font-mono text-[11px] text-muted-foreground">
-                {i <= current ? step.time : '—'}
+                {i <= current ? step.time || '—' : '—'}
               </span>
             </span>
           </li>

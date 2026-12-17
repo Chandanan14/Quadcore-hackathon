@@ -13,56 +13,91 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import type { Waypoint } from '@/lib/dundertrack-data'
+import { submitProofOfDelivery } from '@/lib/api'
+import { fileToResizedDataUrl } from '@/lib/image'
+import type { UiShipment } from '@/lib/shipment-view'
 import { SignaturePad } from './signature-pad'
 
 export function ProofOfDeliveryDialog({
-  waypoint,
+  target,
   onOpenChange,
-  onConfirm,
+  onDelivered,
 }: {
-  waypoint: Waypoint | null
+  target: UiShipment | null
   onOpenChange: (open: boolean) => void
-  onConfirm: (waypointId: string, receiver: string) => void
+  onDelivered: (shipmentDbId: string) => void
 }) {
   const fileId = useId()
   const [receiver, setReceiver] = useState('')
-  const [signed, setSigned] = useState(false)
-  const [photo, setPhoto] = useState<{ name: string; url: string } | null>(null)
+  const [signature, setSignature] = useState<string | null>(null)
+  const [photo, setPhoto] = useState<{ name: string; dataUrl: string } | null>(null)
+  const [notes, setNotes] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    if (!waypoint) {
+    if (!target) {
       setReceiver('')
-      setSigned(false)
+      setSignature(null)
       setPhoto(null)
+      setNotes('')
+      setError(null)
+      setBusy(false)
+    } else {
+      setReceiver('')
+      setSignature(null)
+      setPhoto(null)
+      setNotes('')
+      setError(null)
     }
-  }, [waypoint])
+  }, [target])
 
-  useEffect(() => {
-    return () => {
-      if (photo) URL.revokeObjectURL(photo.url)
+  async function handleFile(file: File | undefined) {
+    if (!file) return
+    setError(null)
+    try {
+      const dataUrl = await fileToResizedDataUrl(file)
+      setPhoto({ name: file.name, dataUrl })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not read the photo')
     }
-  }, [photo])
+  }
 
-  const canSubmit = signed && receiver.trim().length > 1 && !!photo
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    if (!target || !signature || !photo) return
+    setError(null)
+    setBusy(true)
+    try {
+      await submitProofOfDelivery({
+        shipmentId: target.dbId,
+        receivedBy: receiver.trim(),
+        signature,
+        photo: photo.dataUrl,
+        notes: notes.trim() || null,
+      })
+      const id = target.dbId
+      onDelivered(id)
+      onOpenChange(false)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not record delivery')
+      setBusy(false)
+    }
+  }
+
+  const canSubmit = !!signature && receiver.trim().length > 1 && !!photo && !busy
 
   return (
-    <Dialog open={!!waypoint} onOpenChange={onOpenChange}>
+    <Dialog open={!!target} onOpenChange={(open) => !busy && onOpenChange(open)}>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Proof of Delivery</DialogTitle>
           <DialogDescription>
-            {waypoint ? `${waypoint.name} · ${waypoint.reams} reams` : 'Capture signature and photo.'}
+            {target ? `${target.client} · ${target.reams.toLocaleString()} reams` : 'Capture signature and photo.'}
           </DialogDescription>
         </DialogHeader>
 
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (waypoint && canSubmit) onConfirm(waypoint.id, receiver.trim())
-          }}
-        >
+        <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
           <div className="flex flex-col gap-2">
             <Label htmlFor="receiver-name">Received by</Label>
             <Input
@@ -76,19 +111,26 @@ export function ProofOfDeliveryDialog({
             />
           </div>
 
-          <SignaturePad onChange={setSigned} />
+          <SignaturePad onChange={setSignature} />
 
           <div className="flex flex-col gap-2">
             <span className="text-sm font-medium">Delivery photo</span>
             {photo ? (
               <div className="relative overflow-hidden rounded-md border">
-                <img src={photo.url} alt="Delivery photo preview" className="h-40 w-full object-cover" />
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={photo.dataUrl} alt="Delivery photo preview" className="h-40 w-full object-cover" />
                 <div className="flex items-center justify-between gap-2 border-t bg-card px-3 py-2">
                   <span className="flex min-w-0 items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
                     <ImageIcon className="size-3.5 shrink-0" aria-hidden="true" />
                     <span className="truncate">{photo.name}</span>
                   </span>
-                  <Button type="button" variant="ghost" size="icon-xs" onClick={() => setPhoto(null)} aria-label="Remove photo">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    onClick={() => setPhoto(null)}
+                    aria-label="Remove photo"
+                  >
                     <X className="size-3.5" />
                   </Button>
                 </div>
@@ -108,23 +150,40 @@ export function ProofOfDeliveryDialog({
                   capture="environment"
                   className="sr-only"
                   onChange={(e) => {
-                    const file = e.target.files?.[0]
-                    if (file && file.type.startsWith('image/')) {
-                      setPhoto({ name: file.name, url: URL.createObjectURL(file) })
-                    }
+                    void handleFile(e.target.files?.[0])
+                    e.target.value = ''
                   }}
                 />
               </label>
             )}
           </div>
 
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="pod-notes">
+              Delivery notes <span className="font-normal text-muted-foreground">(optional)</span>
+            </Label>
+            <Input
+              id="pod-notes"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Left at reception, pallet intact"
+              maxLength={200}
+            />
+          </div>
+
+          {error && (
+            <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              {error}
+            </p>
+          )}
+
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
               Cancel
             </Button>
             <Button type="submit" disabled={!canSubmit}>
               <CheckCircle2 className="size-4" aria-hidden="true" />
-              Confirm Delivery
+              {busy ? 'Saving…' : 'Confirm Delivery'}
             </Button>
           </DialogFooter>
         </form>
