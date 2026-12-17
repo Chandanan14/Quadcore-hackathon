@@ -1,0 +1,187 @@
+# DunderTrack AI — Real-Time Shipment Tracking
+
+DunderTrack AI is a real-time paper-supply shipment tracking application for Dunder Mifflin Logistics.
+It connects dispatchers, drivers and customers on one live OpenStreetMap map, backed by Supabase
+(PostgreSQL, Auth, Row Level Security, Realtime and server-side functions).
+
+The approved v0 frontend is preserved. Its mock data has been replaced by real Supabase data.
+
+## Features
+
+| Area | What works |
+| --- | --- |
+| Authentication | Email/password sign up and sign in, sign out, session refresh via Supabase Auth. Account types: Customer, Driver. Dispatcher/Admin roles are assigned by an Admin. |
+| Role security | Row Level Security on every table. Drivers only see their own shipments. Customers only see their own shipments. Dispatchers/Admins see all. Public tracking uses a limited RPC (no phone numbers or account ids). |
+| Dispatcher console | Real KPIs, live fleet map (Leaflet + OpenStreetMap), shipment table with search/filters, create shipment (manifest, route, waypoints, customer), assign/reassign driver, status updates, delete, timeline, proof-of-delivery view, customer tracking link. |
+| Live GPS tracking | Driver portal broadcasts browser geolocation (`watchPosition`) through the `record_location` RPC. Positions are stored in `locations` and streamed to the dispatcher map through Supabase Realtime (`postgres_changes`). |
+| Simulated GPS | Driver portal has a "Simulated GPS (demo)" mode. It moves the vehicle toward the destination every 2 s (accelerated). Use it when real GPS is unavailable. |
+| Public tracking | `/track/<tracking-number>` needs no account. It refreshes through Supabase Realtime broadcast (`tracking:<number>` topic) with a 15 s polling fallback. Shows map, route, recorded GPS trail, status stepper, ETA, manifest, proof of delivery and status history. |
+| Proof of delivery | Receiver name, drawn signature, photo (resized in the browser) and optional notes. Recorded by the assigned driver. Marks the shipment delivered. |
+| Inventory & suppliers | Dispatcher console tabs: add/edit-quantity/delete inventory items with low-stock badges; add/delete suppliers. |
+| Delay assistant | Rule-based risk scoring for every active shipment (driver assignment, GPS freshness, ETA vs promised time, stale promise, arrival confirmation). High-risk shipments show as "Delayed" and raise exceptions in the Activity feed with suggested actions. No external AI service is called. |
+| Admin | `/admin` lists accounts and lets an Admin change roles through the `admin_set_role` RPC (server-enforced). |
+
+## Architecture
+
+- **Framework:** Next.js 16 (App Router, React 19, TypeScript, Tailwind CSS v4, shadcn/base-ui components).
+- **Backend:** Supabase (PostgreSQL + Auth + Realtime). No custom API server is needed.
+- **Maps:** Leaflet + React-Leaflet with OpenStreetMap tiles (no API key required).
+- **Realtime:**
+  - Dispatcher map: `postgres_changes` on `shipments` (UPDATE/INSERT/DELETE) and `locations` (INSERT).
+  - Driver portal: `postgres_changes` on `shipments` (status/assignment sync from dispatch).
+  - Public tracking: `broadcast` messages sent from SQL (`realtime.send`) to the public topic `tracking:<tracking_number>`, plus a 15 s RPC poll as fallback.
+- **Security model:**
+  - All tables have RLS. Direct writes to `shipments` are staff-only; drivers use `SECURITY DEFINER` RPCs that check assignment and allowed transitions.
+  - `update_shipment_status` lets the assigned driver set only `picked_up` / `in_transit`. Delivery is recorded only through `submit_proof_of_delivery`.
+  - `track_shipment` is callable by `anon` but returns no personal phone numbers or account ids.
+  - Role changes are blocked by a trigger unless the caller is staff, and `admin_set_role` requires the admin role.
+
+### Key files
+
+```
+app/
+  page.tsx                       -> redirects to /dashboard
+  login/, signup/                -> auth pages
+  dashboard/layout.tsx           -> dashboard shell + AppHeader (real profile)
+  dashboard/page.tsx             -> role-based redirect
+  dashboard/dispatcher/page.tsx  -> DispatcherConsole
+  dashboard/driver/page.tsx      -> DriverPortal
+  admin/page.tsx                 -> Admin role management
+  track/page.tsx                 -> tracking number search
+  track/[shipmentId]/page.tsx    -> public TrackingView
+components/dundertrack/          -> v0 design components, now data-driven
+  live-map.tsx / live-map-inner.tsx  -> Leaflet map wrapper (OpenStreetMap)
+lib/
+  api.ts                         -> typed Supabase data access
+  supabase/{env,client,server}.ts
+  types.ts                       -> DB row types
+  geo.ts                         -> haversine, ETA, simulation helpers
+  risk.ts                        -> delay assistant rules
+  shipment-view.ts               -> v0 view-model helpers (status mapping, progress)
+  image.ts                       -> proof-of-delivery photo resize
+supabase/migrations/0001_init.sql -> schema, RLS, RPCs, triggers, realtime publication
+proxy.ts                         -> Next 16 session refresh + route protection
+```
+
+## Setup
+
+### 1. Prerequisites
+
+- Node.js 20+ (tested on Node 24) and npm.
+- A Supabase project (free tier is enough).
+
+### 2. Apply the database migration
+
+Open your Supabase project, go to **SQL Editor → New query**, paste the full contents of
+`supabase/migrations/0001_init.sql`, and click **Run**. The script is idempotent and can be re-run.
+
+Alternatively, with the Supabase CLI:
+
+```bash
+supabase link --project-ref <your-project-ref>
+supabase db push
+```
+
+### 3. Environment variables
+
+Copy `.env.example` to `.env.local` and fill in the values from **Project Settings → API**:
+
+```env
+NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=<publishable / anon public key>
+```
+
+Only the publishable/anon key belongs in the browser bundle. Never put a `service_role` or secret key
+in `NEXT_PUBLIC_*` variables or in the repository. No secret key is needed for the app to work.
+
+`.env`, `.env.*` (except `.env.example`) are ignored by `.gitignore`.
+
+### 4. Install and run
+
+```bash
+npm install
+npm run dev
+```
+
+Open http://127.0.0.1:3000.
+
+### 5. Create the first admin (bootstrap)
+
+1. Sign up in the app. Choose **Customer** or **Driver** (the signup trigger only allows those two).
+2. In the Supabase SQL Editor, promote your account:
+
+```sql
+update public.profiles
+set role = 'admin'
+where id = (select id from auth.users where email = 'you@example.com');
+```
+
+3. Sign in again and open `/admin` to give other users the Dispatcher or Admin role.
+
+If Supabase email confirmation is enabled, confirm the email before signing in. For quick demos you can
+disable **Confirm email** in **Authentication → Providers → Email**.
+
+### 6. Demo flow (real-time end to end)
+
+1. Sign up as **Dispatcher** (then promote to dispatcher from `/admin`), a **Driver** and a **Customer**.
+2. As dispatcher: **New shipment** → fill client, route coordinates (the "Use sample" button fills a
+   Scranton route) and manifest → **Create shipment**.
+3. Open the new shipment row → assign the driver.
+4. In a second browser (or private window) sign in as the driver → open **Active Delivery** →
+   **Mark Picked Up** → **Start Transit** → turn on **Broadcast Live Location** (allow browser
+   location), or use **Simulated GPS (demo)**.
+5. Watch the dispatcher map: the vehicle marker and trail update without a refresh. Click a vehicle to
+   inspect it.
+6. Open the tracking link `/track/<tracking-number>` in a third window: map, status, ETA and timeline
+   update as the driver moves.
+7. Driver: **Mark Delivered** on the stop, capture signature + photo → the dispatcher drawer and the
+   public page show proof of delivery and the Delivered status.
+
+## Available scripts
+
+```bash
+npm run dev        # start dev server
+npm run build      # production build
+npm run start      # run production build
+npm run typecheck  # tsc --noEmit
+npm test           # vitest unit tests (geo, risk, shipment view)
+```
+
+## Deployment (Vercel)
+
+1. Import the repository in Vercel. Framework preset: Next.js (auto-detected).
+2. Add environment variables in the Vercel project settings:
+   `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+3. Apply `supabase/migrations/0001_init.sql` to the production Supabase project (see step 2).
+4. In Supabase **Authentication → URL Configuration**, add your production URL to Site URL and
+   Redirect URLs.
+5. Deploy. Build command `npm run build`, output is handled by Next.js.
+
+Deployment has not been performed from this environment. No paid services are required.
+
+## Testing status
+
+- `npm run typecheck`: passes.
+- `npm test`: 25 unit tests pass (distance/ETA math, delay-risk rules, status mapping/progress).
+- `npm run build`: passes.
+- Verified manually on the dev server: `/`, `/login`, `/signup`, `/track`, `/track/<id>` render; protected
+  routes (`/dashboard*`, `/admin`) redirect to `/login?next=…` when signed out.
+- **Not yet verified end to end:** database writes, auth flows, realtime updates and the driver →
+  dispatcher → customer flow require the migration to be applied to the live Supabase project.
+
+## Known limitations and assumptions
+
+- **No approved blueprint document was supplied**, so the feature set follows the DunderTrack AI
+  mandatory tracking requirements and the existing v0 frontend. Assumptions are documented here.
+- **"Notify Client" / "Reroute Vehicle"** in the dispatcher Activity feed record an event on the
+  shipment timeline (visible to staff, customer account and public tracking). They do not send SMS or
+  email because no messaging provider is configured.
+- **ETA** is an estimate: great-circle (straight-line) distance divided by an assumed 35 km/h average.
+  It is labelled as an estimate everywhere it appears.
+- **Public tracking** shows recipient name/organisation and delivery address to anyone with the
+  tracking number (as the v0 design did), but never phone numbers or account ids.
+- **Simulated GPS** is accelerated for demos (about 0.25 km every 2 s) and reports 45 km/h speed.
+- **Inventory and suppliers** are available in the dispatcher console tabs; creating a shipment does
+  not automatically deduct inventory.
+- **Email confirmation** depends on your Supabase Auth settings.
+- Old mock data (`lib/dundertrack-data.ts`) has been removed.
