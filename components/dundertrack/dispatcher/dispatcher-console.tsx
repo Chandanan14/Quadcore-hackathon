@@ -33,7 +33,7 @@ type Tab = 'console' | 'inventory' | 'suppliers'
 
 const TABS: { id: Tab; label: string; Icon: typeof LayoutDashboard }[] = [
   { id: 'console', label: 'Console', Icon: LayoutDashboard },
-  { id: 'inventory', label: 'Inventory', Icon: Boxes },
+  { id: 'inventory', label: 'Inventory Forecast', Icon: Boxes },
   { id: 'suppliers', label: 'Suppliers', Icon: Building2 },
 ]
 

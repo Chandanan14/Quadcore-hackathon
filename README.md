@@ -4,6 +4,10 @@ DunderTrack AI is a real-time paper-supply shipment tracking application for Dun
 It connects dispatchers, drivers and customers on one live OpenStreetMap map, backed by Supabase
 (PostgreSQL, Auth, Row Level Security, Realtime and server-side functions).
 
+It also includes **Checkpoint 2 — Inventory Shortage Prediction & Restocking Recommendations**: a
+deterministic demand forecast that monitors stock by product and warehouse, calculates days until
+stockout and reorder points, and recommends restock quantities.
+
 The approved v0 frontend is preserved. Its mock data has been replaced by real Supabase data.
 
 ## Features
@@ -17,7 +21,8 @@ The approved v0 frontend is preserved. Its mock data has been replaced by real S
 | Simulated GPS | Driver portal has a "Simulated GPS (demo)" mode. It moves the vehicle toward the destination every 2 s (accelerated). Use it when real GPS is unavailable. |
 | Public tracking | `/track/<tracking-number>` needs no account. It refreshes through Supabase Realtime broadcast (`tracking:<number>` topic) with a 15 s polling fallback. Shows map, route, recorded GPS trail, status stepper, ETA, manifest, proof of delivery and status history. |
 | Proof of delivery | Receiver name, drawn signature, photo (resized in the browser) and optional notes. Recorded by the assigned driver. Marks the shipment delivered. |
-| Inventory & suppliers | Dispatcher console tabs: add/edit-quantity/delete inventory items with low-stock badges; add/delete suppliers. |
+| Inventory & suppliers | Dispatcher console tabs: add/edit-quantity/delete inventory items; add/delete suppliers. |
+| **Checkpoint 2 — Inventory Shortage Prediction & Restocking Recommendations** | Dispatcher console **Inventory Forecast** tab. Monitors stock by product and warehouse, computes average daily demand from the last 14 days of usage, safety stock, reorder point, days until stockout and a pack-rounded restock quantity. Shows critical and low-stock alerts, filters by warehouse/status, logs daily usage, and applies restock recommendations to real stock. Staff-only RLS. |
 | Delay assistant | Rule-based risk scoring for every active shipment (driver assignment, GPS freshness, ETA vs promised time, stale promise, arrival confirmation). High-risk shipments show as "Delayed" and raise exceptions in the Activity feed with suggested actions. No external AI service is called. |
 | Admin | `/admin` lists accounts and lets an Admin change roles through the `admin_set_role` RPC (server-enforced). |
 
@@ -57,11 +62,13 @@ lib/
   types.ts                       -> DB row types
   geo.ts                         -> haversine, ETA, simulation helpers
   risk.ts                        -> delay assistant rules
+  inventory-forecast.ts          -> Checkpoint 2 deterministic shortage forecast and restock rules
   shipment-view.ts               -> v0 view-model helpers (status mapping, progress)
   image.ts                       -> proof-of-delivery photo resize
 supabase/migrations/0001_init.sql -> schema, RLS, RPCs, triggers, realtime publication
 supabase/migrations/0002_grants.sql -> table privileges for signed-in users
 supabase/migrations/0003_track_public_fields.sql -> driver name + vehicle code in public tracking
+supabase/migrations/0004_checkpoint2_inventory_prediction.sql -> warehouse/lead-time fields, usage history, RLS, demo data
 proxy.ts                         -> Next 16 session refresh + route protection
 ```
 
@@ -75,12 +82,13 @@ proxy.ts                         -> Next 16 session refresh + route protection
 ### 2. Apply the database migration
 
 Open your Supabase project, go to **SQL Editor → New query**, paste the full contents of
-`supabase/migrations/0001_init.sql`, and click **Run**. Then run `supabase/migrations/0002_grants.sql`
-and `supabase/migrations/0003_track_public_fields.sql` the same way (skip them if `0001_init.sql` was
-run after these changes were added). All scripts are idempotent and can be re-run.
+`supabase/migrations/0001_init.sql`, and click **Run**. Then run `supabase/migrations/0002_grants.sql`,
+`supabase/migrations/0003_track_public_fields.sql` and
+`supabase/migrations/0004_checkpoint2_inventory_prediction.sql` the same way (skip them if
+`0001_init.sql` was run after these changes were added). All scripts are idempotent and can be re-run.
 
-Existing databases created before these fixes must run `0002_grants.sql` and
-`0003_track_public_fields.sql` once.
+Existing databases created before these fixes must run `0002_grants.sql`,
+`0003_track_public_fields.sql` and `0004_checkpoint2_inventory_prediction.sql` once.
 
 Alternatively, with the Supabase CLI:
 
@@ -186,17 +194,61 @@ npm test           # vitest unit tests (geo, risk, shipment view)
 1. Import the repository in Vercel. Framework preset: Next.js (auto-detected).
 2. Add environment variables in the Vercel project settings:
    `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
-3. Apply `supabase/migrations/0001_init.sql`, `0002_grants.sql` and `0003_track_public_fields.sql` to the production Supabase project (see step 2).
+3. Apply `supabase/migrations/0001_init.sql`, `0002_grants.sql`, `0003_track_public_fields.sql` and
+   `0004_checkpoint2_inventory_prediction.sql` to the production Supabase project (see step 2).
 4. In Supabase **Authentication → URL Configuration**, add your production URL to Site URL and
    Redirect URLs.
 5. Deploy. Build command `npm run build`, output is handled by Next.js.
 
 Deployment has not been performed from this environment. No paid services are required.
 
+## Checkpoint 2 — Inventory Shortage Prediction & Restocking Recommendations
+
+Open the dispatcher console and choose the **Inventory Forecast** tab. Access is limited to
+dispatchers and admins by Row Level Security (`inventory_items` and `inventory_usage` are staff-only).
+
+**What it shows**
+
+- Stock per product and warehouse (Scranton Warehouse and New York Warehouse in the demo data).
+- Average daily demand from the last 14 days of logged usage.
+- Estimated days until stockout and the supplier lead time.
+- Calculated reorder point, safety stock and target stock.
+- Recommended restock quantity, rounded up to the item pack size.
+- Critical alerts (out of stock, or stockout expected within the supplier lead time) and low-stock
+alerts (stock at or below the reorder point).
+- Filters for warehouse, stock status and product/SKU search.
+
+**Deterministic forecast rules** (`lib/inventory-forecast.ts`)
+
+| Value | Rule |
+| --- | --- |
+| Average daily demand | Total usage in the last 14 days ÷ number of days with usage history (max 14). Days without usage count as 0. |
+| Demand std. dev. | Population standard deviation of the same daily usage values. |
+| Safety stock | `ceil(1.65 × std. dev. × sqrt(lead_time_days))` (about 95% service level). |
+| Reorder point | `ceil(avg_daily_demand × lead_time_days + safety_stock)`. If a product has no usage rows, the manual reorder level is used. |
+| Target stock | `ceil(avg_daily_demand × (lead_time_days + 7) + safety_stock)` (7-day review period). |
+| Days until stockout | `current_quantity ÷ avg_daily_demand`. |
+| Recommended restock | `max(0, target_stock − current_quantity)`, rounded up to the item pack size. 0 when healthy. |
+| Critical alert | Quantity is 0, or days until stockout ≤ lead time. |
+| Low alert | Not critical and quantity ≤ reorder point. |
+
+**Actions**
+
+- **Apply restock** adds the recommended quantity to the product's stock in Supabase.
+- **Log daily usage** saves (upserts) usage for an item and date in `inventory_usage`; the forecast
+recalculates immediately.
+- **Add item** accepts warehouse, lead time and pack size in addition to the existing fields.
+
+**Demo data** (`0004_checkpoint2_inventory_prediction.sql`)
+
+Two suppliers, two warehouses and 11 SKUs with 14 days of deterministic usage history. The set covers
+critical, low and healthy products, including an out-of-stock item, so every alert state is visible.
+The seed is idempotent and keyed by SKU.
+
 ## Testing status
 
 - `npm run typecheck`: passes.
-- `npm test`: 27 unit tests pass (distance/ETA math, delay-risk rules, status mapping/progress, public tracking fields).
+- `npm test`: 36 unit tests pass (distance/ETA math, delay-risk rules, status mapping/progress, public tracking fields, Checkpoint 2 forecast rules).
 - `npm run build`: passes.
 - Verified manually on the dev server: `/`, `/login`, `/signup`, `/track`, `/track/<id>` render; protected
   routes (`/dashboard*`, `/admin`) redirect to `/login?next=…` when signed out.
@@ -209,6 +261,9 @@ Deployment has not been performed from this environment. No paid services are re
   signature, photo, progress stepper and status history.
 - The dispatcher console and driver portal were verified through the same API calls and Realtime
   channels they use; they were not clicked through in a browser.
+- **Checkpoint 2 — Inventory Shortage Prediction & Restocking Recommendations:** unit tests pass.
+  Live Supabase verification is pending: run `0004_checkpoint2_inventory_prediction.sql`, then check
+  forecasts, usage logging, restock updates and staff-only RLS against real data.
 
 ## Known limitations and assumptions
 

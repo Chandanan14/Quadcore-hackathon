@@ -103,10 +103,22 @@ export interface InventoryItem {
   quantity: number
   unit: string
   reorder_level: number
+  warehouse: string
+  lead_time_days: number
+  pack_size: number
   supplier_id: string | null
   created_by: string | null
   created_at: string
   updated_at: string
+}
+
+export interface InventoryUsage {
+  id: number
+  item_id: string
+  usage_date: string
+  quantity_used: number
+  created_by: string | null
+  created_at: string
 }
 
 export interface TrackedShipment {

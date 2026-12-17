@@ -94,6 +94,19 @@ tracking → proof of delivery → RLS/roles.
 7. Proof of delivery: pass (submit, retrieve as staff/customer, public tracking, duplicate rejected)
 8. RLS and roles: pass (70/70 automated checks; customer, driver, other driver, dispatcher, admin, anonymous)
 
+## Checkpoint 2 — Inventory Shortage Prediction & Restocking Recommendations
+
+- [x] Migration `0004_checkpoint2_inventory_prediction.sql`: warehouse, lead time, pack size, `inventory_usage` table, RLS, grants, demo data
+- [x] Deterministic forecast library (`lib/inventory-forecast.ts`): avg daily demand, std. dev., safety stock, reorder point, days to stockout, target stock, pack-rounded restock quantity, critical/low/healthy alerts
+- [x] Unit tests for forecast rules, status thresholds, no-usage fallback, ranking and warehouse summary (9 tests)
+- [x] Inventory Forecast tab UI: Checkpoint 2 label, summary cards, warehouse filter chips, alert list, product/SKU search, status filter, add item with warehouse/lead time/pack size, log daily usage, apply restock, quantity adjust, delete
+- [x] Role-based access: inventory_items and inventory_usage are staff-only through RLS (dispatcher/admin)
+- [x] README documentation with formula table, demo data and actions
+- [ ] `0004_checkpoint2_inventory_prediction.sql` applied to the live Supabase project
+- [ ] Live verification: demo data loaded, forecast values match the formulas, usage upsert works, apply restock updates stock in Supabase, alerts recalculate
+- [ ] Live RLS verification: customer and driver cannot read or write inventory_items / inventory_usage; dispatcher/admin can
+- [ ] Browser verification of the Inventory Forecast tab with real data
+
 ## Quality checks
 
 - [x] `npx tsc --noEmit` passes

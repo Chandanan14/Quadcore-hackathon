@@ -2,8 +2,10 @@
 
 import { getSupabase } from './supabase/client'
 import { NOT_CONFIGURED_MESSAGE } from './supabase/env'
+import { localDateKey } from './inventory-forecast'
 import type {
   InventoryItem,
+  InventoryUsage,
   LocationPoint,
   ManifestItem,
   Profile,
@@ -335,11 +337,47 @@ export async function createInventoryItem(input: {
   quantity: number
   unit: string
   reorder_level: number
+  warehouse: string
+  lead_time_days: number
+  pack_size: number
   supplier_id: string | null
 }): Promise<InventoryItem> {
   const { data, error } = await sb().from('inventory_items').insert(input).select('*').single()
   throwIfError(error)
   return data as InventoryItem
+}
+
+export async function listInventoryUsage(days = 21): Promise<InventoryUsage[]> {
+  const since = new Date()
+  since.setDate(since.getDate() - (days - 1))
+  const { data, error } = await sb()
+    .from('inventory_usage')
+    .select('*')
+    .gte('usage_date', localDateKey(since))
+    .order('usage_date', { ascending: true })
+  throwIfError(error)
+  return (data ?? []) as InventoryUsage[]
+}
+
+export async function logInventoryUsage(input: {
+  itemId: string
+  usageDate: string
+  quantityUsed: number
+}): Promise<InventoryUsage> {
+  const { data, error } = await sb()
+    .from('inventory_usage')
+    .upsert(
+      {
+        item_id: input.itemId,
+        usage_date: input.usageDate,
+        quantity_used: Math.max(0, Math.round(input.quantityUsed)),
+      },
+      { onConflict: 'item_id,usage_date' },
+    )
+    .select('*')
+    .single()
+  throwIfError(error)
+  return data as InventoryUsage
 }
 
 export async function setInventoryQuantity(id: string, quantity: number): Promise<InventoryItem> {
