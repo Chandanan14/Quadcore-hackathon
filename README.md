@@ -261,9 +261,11 @@ The seed is idempotent and keyed by SKU.
   signature, photo, progress stepper and status history.
 - The dispatcher console and driver portal were verified through the same API calls and Realtime
   channels they use; they were not clicked through in a browser.
-- **Checkpoint 2 — Inventory Shortage Prediction & Restocking Recommendations:** unit tests pass.
-  Live Supabase verification is pending: run `0004_checkpoint2_inventory_prediction.sql`, then check
-  forecasts, usage logging, restock updates and staff-only RLS against real data.
+- **Checkpoint 2 — Inventory Shortage Prediction & Restocking Recommendations:** 33 live API checks pass
+  against Supabase: demo data (2 suppliers, 2 warehouses, 11 SKUs, 154 usage rows), forecast math verified
+  independently for all 11 SKUs, usage logging/upsert recalculates demand, restock updates stock and clears
+  the alert, critical/low alert ranking, and RLS (customer and driver blocked; dispatcher/admin allowed).
+  Verified in the browser: Inventory Forecast tab shows summary cards, 6 alerts and the full forecast table.
 
 ## Known limitations and assumptions
 

@@ -102,10 +102,11 @@ tracking → proof of delivery → RLS/roles.
 - [x] Inventory Forecast tab UI: Checkpoint 2 label, summary cards, warehouse filter chips, alert list, product/SKU search, status filter, add item with warehouse/lead time/pack size, log daily usage, apply restock, quantity adjust, delete
 - [x] Role-based access: inventory_items and inventory_usage are staff-only through RLS (dispatcher/admin)
 - [x] README documentation with formula table, demo data and actions
-- [ ] `0004_checkpoint2_inventory_prediction.sql` applied to the live Supabase project
-- [ ] Live verification: demo data loaded, forecast values match the formulas, usage upsert works, apply restock updates stock in Supabase, alerts recalculate
-- [ ] Live RLS verification: customer and driver cannot read or write inventory_items / inventory_usage; dispatcher/admin can
-- [ ] Browser verification of the Inventory Forecast tab with real data
+- [x] `0004_checkpoint2_inventory_prediction.sql` applied to the live Supabase project
+- [x] Live verification: demo data loaded (2 suppliers, 2 warehouses, 11 SKUs, 154 usage rows), forecast values match the formulas for all 11 SKUs, usage upsert works and recalculates demand, apply restock updates stock and clears the alert, alerts recalculate
+- [x] Live RLS verification: customer and driver cannot read or write inventory_items / inventory_usage; dispatcher/admin can
+- [x] Browser verification of the Inventory Forecast tab with real data (summary cards, 6 alerts, full forecast table, no console errors)
+- [x] Live API verification: 33/33 checks passed
 
 ## Quality checks
 
