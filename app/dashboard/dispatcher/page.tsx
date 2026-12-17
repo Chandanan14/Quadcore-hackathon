@@ -11,12 +11,12 @@ export default function DispatcherPage() {
       <div className="flex flex-col gap-1 md:flex-row md:items-end md:justify-between">
         <div className="flex flex-col gap-1">
           <p className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
-            Scranton Branch · Shift A · Dec 17
+            Scranton Branch · Dispatch Operations
           </p>
           <h1 className="text-xl font-semibold tracking-tight text-balance md:text-2xl">Dispatcher Console</h1>
         </div>
         <p className="text-sm text-muted-foreground">
-          Fleet telemetry refreshes every second. Exceptions surface automatically.
+          Fleet telemetry streams live over Supabase Realtime. Exceptions surface automatically.
         </p>
       </div>
       <DispatcherConsole />

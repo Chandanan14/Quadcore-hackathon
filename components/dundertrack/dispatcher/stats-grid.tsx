@@ -9,10 +9,33 @@ type Stat = {
   tone: 'primary' | 'destructive' | 'neutral'
 }
 
-export function StatsGrid({ delayed }: { delayed: number }) {
+export function StatsGrid({
+  activeShipments,
+  inTransitReams,
+  delayed,
+  onTimeRate,
+}: {
+  activeShipments: number
+  inTransitReams: number
+  delayed: number
+  /** 0-100, or null when there is not enough data yet. */
+  onTimeRate: number | null
+}) {
   const stats: Stat[] = [
-    { label: 'Active Shipments', value: '42', delta: '+6 since 8:00 AM', Icon: Truck, tone: 'primary' },
-    { label: 'In-Transit Reams', value: '12,500', delta: '≈ 6.25 short tons', Icon: Package, tone: 'neutral' },
+    {
+      label: 'Active Shipments',
+      value: String(activeShipments),
+      delta: activeShipments > 0 ? 'Not yet delivered or cancelled' : 'No active shipments',
+      Icon: Truck,
+      tone: 'primary',
+    },
+    {
+      label: 'In-Transit Reams',
+      value: inTransitReams.toLocaleString(),
+      delta: 'Manifest units on active routes',
+      Icon: Package,
+      tone: 'neutral',
+    },
     {
       label: 'Delayed Items',
       value: String(delayed),
@@ -20,7 +43,13 @@ export function StatsGrid({ delayed }: { delayed: number }) {
       Icon: AlertTriangle,
       tone: delayed > 0 ? 'destructive' : 'neutral',
     },
-    { label: 'On-Time Delivery Rate', value: '94.2%', delta: '+1.3 pts vs last week', Icon: CheckCircle2, tone: 'neutral' },
+    {
+      label: 'On-Time Delivery Rate',
+      value: onTimeRate === null ? '—' : `${onTimeRate.toFixed(1)}%`,
+      delta: onTimeRate === null ? 'No completed deliveries yet' : 'Delivered vs delayed (live risk)',
+      Icon: CheckCircle2,
+      tone: 'neutral',
+    },
   ]
 
   return (

@@ -3,9 +3,21 @@
 import { Activity, AlertTriangle, BellRing, CheckCircle2, Clock, Route } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import type { FeedAlert } from '@/lib/dundertrack-data'
 
-export type AlertState = FeedAlert & { resolution?: string }
+export type AlertSeverity = 'critical' | 'warning' | 'info'
+
+export type AlertState = {
+  id: string
+  severity: AlertSeverity
+  title: string
+  detail: string
+  recommendation?: string
+  time: string
+  shipmentDbId?: string
+  shipmentLabel?: string
+  actions: ('notify' | 'reroute')[]
+  resolution?: string
+}
 
 const severityStyles = {
   critical: { Icon: AlertTriangle, bar: 'bg-destructive', icon: 'text-destructive bg-destructive/10' },
@@ -17,10 +29,12 @@ export function ActivityFeed({
   alerts,
   onAction,
   onFocusShipment,
+  busyAlertId,
 }: {
   alerts: AlertState[]
   onAction: (alertId: string, action: 'notify' | 'reroute') => void
-  onFocusShipment: (shipmentId: string) => void
+  onFocusShipment: (shipmentDbId: string) => void
+  busyAlertId?: string | null
 }) {
   const open = alerts.filter((a) => !a.resolution && a.severity !== 'info').length
 
@@ -44,6 +58,11 @@ export function ActivityFeed({
       </div>
 
       <ol className="flex max-h-[28rem] flex-col gap-3 overflow-y-auto p-3 lg:max-h-none lg:flex-1" aria-live="polite">
+        {alerts.length === 0 && (
+          <li className="rounded-md border bg-muted/40 p-4 text-center text-xs text-muted-foreground">
+            No active exceptions. Delay risks appear here automatically.
+          </li>
+        )}
         {alerts.map((a) => {
           const s = severityStyles[a.severity]
           return (
@@ -64,13 +83,18 @@ export function ActivityFeed({
                   <time className="shrink-0 font-mono text-[10px] text-muted-foreground">{a.time}</time>
                 </div>
                 <p className="text-xs leading-relaxed text-muted-foreground">{a.detail}</p>
-                {a.shipmentId && (
+                {a.recommendation && !a.resolution && (
+                  <p className="text-xs leading-relaxed">
+                    <span className="font-medium">Suggested action:</span> {a.recommendation}
+                  </p>
+                )}
+                {a.shipmentDbId && a.shipmentLabel && (
                   <button
                     type="button"
-                    onClick={() => onFocusShipment(a.shipmentId!)}
+                    onClick={() => onFocusShipment(a.shipmentDbId!)}
                     className="w-fit font-mono text-[11px] text-primary underline-offset-2 hover:underline"
                   >
-                    #{a.shipmentId}
+                    #{a.shipmentLabel}
                   </button>
                 )}
                 {a.resolution ? (
@@ -82,13 +106,22 @@ export function ActivityFeed({
                   a.actions.length > 0 && (
                     <div className="flex flex-wrap gap-2 pt-1">
                       {a.actions.includes('notify') && (
-                        <Button size="xs" variant="outline" onClick={() => onAction(a.id, 'notify')}>
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          disabled={busyAlertId === a.id}
+                          onClick={() => onAction(a.id, 'notify')}
+                        >
                           <BellRing className="size-3" aria-hidden="true" />
                           Notify Client
                         </Button>
                       )}
                       {a.actions.includes('reroute') && (
-                        <Button size="xs" onClick={() => onAction(a.id, 'reroute')}>
+                        <Button
+                          size="xs"
+                          disabled={busyAlertId === a.id}
+                          onClick={() => onAction(a.id, 'reroute')}
+                        >
                           <Route className="size-3" aria-hidden="true" />
                           Reroute Vehicle
                         </Button>

@@ -102,6 +102,15 @@
   }
 }
 
+/* Keep Leaflet panes inside the map's stacking context. */
+.leaflet-container {
+  z-index: 0;
+  font-family: inherit;
+}
+.leaflet-container .leaflet-control-attribution {
+  font-size: 10px;
+}
+
 @layer utilities {
   .bg-blueprint {
     background-color: var(--card);
