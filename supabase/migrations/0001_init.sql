@@ -656,6 +656,10 @@ begin
     'delivery_address', v_ship.delivery_address,
     'delivery_window', v_ship.delivery_window,
     'manifest_items', v_ship.manifest_items,
+    'vehicle_code', v_ship.vehicle_code,
+    'driver_name', (
+      select p.full_name from public.profiles p where p.id = v_ship.driver_id
+    ),
     'origin_name', v_ship.origin_name,
     'origin_lat', v_ship.origin_lat,
     'origin_lng', v_ship.origin_lng,

@@ -1,6 +1,6 @@
 # Implementation Checklist
 
-Status legend: [x] done and checked, [~] implemented but live verification blocked, [ ] not done
+Status legend: [x] done and checked, [~] implemented but not fully verified, [ ] not done
 
 ## Integration checks
 
@@ -10,7 +10,10 @@ Status legend: [x] done and checked, [~] implemented but live verification block
 - [x] `.env.local` set with provided Supabase URL + publishable key; ignored by git
 - [x] `.env.example` tracked; secrets ignored by `.gitignore`
 - [x] Supabase reachable (Auth health 200; PostgREST accepts publishable key)
-- [ ] Database migration applied to the live Supabase project (blocked: needs SQL Editor run or DB credentials)
+- [x] `0001_init.sql` applied to the live Supabase project
+- [x] `0002_grants.sql` applied to the live Supabase project (fixed missing table privileges)
+- [x] First admin bootstrapped with a one-time transaction that re-enables the role trigger
+- [ ] `0003_track_public_fields.sql` applied to the live Supabase project (adds driver name + vehicle code to public tracking)
 
 ## Milestone 1 — Backend foundation, auth, database schema
 
@@ -21,7 +24,9 @@ Status legend: [x] done and checked, [~] implemented but live verification block
 - [x] Realtime publication for shipments, locations, shipment_events, proof_of_delivery
 - [x] Supabase browser/server clients, Next 16 proxy session refresh + route protection
 - [x] Auth pages (login, signup), role-based dashboard redirect, real account header
-- [~] Auth flows against live Supabase (needs migration applied; schema/trigger not yet present)
+- [x] Auth flows against live Supabase: signup (customer, driver), password login, profile trigger, own-profile read
+- [x] Role protection: customer self-promotion blocked by trigger; non-admin `admin_set_role` blocked
+- [x] Admin role management: `admin_set_role` promote/demote works; dispatcher cannot call it
 
 ## Milestone 2 — Dispatcher console, inventory, suppliers
 
@@ -32,7 +37,9 @@ Status legend: [x] done and checked, [~] implemented but live verification block
 - [x] Activity & exceptions feed driven by the delay-risk rules; actions logged to timeline
 - [x] Inventory panel (add, adjust quantity, delete, low-stock flag)
 - [x] Suppliers panel (add, delete)
-- [~] Live CRUD verification (blocked until migration is applied)
+- [x] Live CRUD verified against Supabase: staff insert shipment, timeline events, assign driver, timeline note, dispatcher create/delete shipment, supplier + inventory create/delete
+- [x] RLS verified: customer cannot insert shipment or inventory; customer cannot read inventory; driver cannot read suppliers
+- [~] Dispatcher console UI was verified through the same API calls and Realtime channel it uses; it was not clicked through in a browser
 
 ## Milestone 3 — Live map and GPS tracking
 
@@ -42,7 +49,10 @@ Status legend: [x] done and checked, [~] implemented but live verification block
 - [x] Driver browser Geolocation broadcasting with permission/error handling
 - [x] Simulated GPS demo mode
 - [x] Driver status actions (picked up, start transit) and ETA display (labelled as estimate)
-- [~] End-to-end GPS → Supabase → dispatcher map verification (blocked until migration is applied)
+- [x] Live GPS verified: driver records 3 positions; shipment current position/trail stored in order
+- [x] Dispatcher Realtime verified: 3 location INSERT events + shipment UPDATE received with live position/status
+- [x] Guards verified: unassigned driver, other driver and customer cannot record location; location rejected after delivery
+- [~] Browser click-through of the dispatcher FleetMap was not done; its data path and Realtime channel were verified
 
 ## Milestone 4 — Public customer tracking
 
@@ -50,14 +60,18 @@ Status legend: [x] done and checked, [~] implemented but live verification block
 - [x] `/track/[shipmentId]` public tracking view (map, route, trail, stepper, manifest, ETA, POD, history)
 - [x] Realtime broadcast subscription with 15 s polling fallback
 - [x] Not-found, loading and error states; realtime connection indicator
-- [~] Live updates verification (blocked until migration is applied)
+- [x] Public RPC verified live: live position, 3-point trail, status history, delivered state, POD
+- [x] Public RPC privacy verified: no customer_id, driver_id, contact_phone or created_by
+- [x] Realtime broadcast verified: public channel receives `update` events with location payload
+- [x] Browser verified: `/track/<tracking-number>` shows live data, stepper, map, POD, signature, photo and history
 
 ## Milestone 5 — Proof of delivery
 
 - [x] Receiver name, drawn signature pad (data URL), resized photo upload, notes
 - [x] Server RPC marks shipment delivered and broadcasts update
 - [x] POD shown on dispatcher drawer, customer tracking and public tracking
-- [~] Live submission verification (blocked until migration is applied)
+- [x] Live submit/retrieve verified: driver submits POD with signature + photo; shipment becomes delivered at destination
+- [x] Staff and customer retrieve own POD; outsider cannot read POD; second POD rejected; customer and other driver cannot submit POD
 
 ## Milestone 6 — AI delay assistant and admin
 
@@ -66,11 +80,24 @@ Status legend: [x] done and checked, [~] implemented but live verification block
 - [x] Admin page for role management (server-enforced admin-only RPC)
 - [x] Unit tests for risk rules (6 tests)
 
+## Live end-to-end verification (test accounts, 17 Dec 2026)
+
+Order requested: signup → login → create shipment → assign driver → status updates → live GPS → customer
+tracking → proof of delivery → RLS/roles.
+
+1. Signup and login: pass (4 accounts: admin-by-SQL, driver, customer, outsider)
+2. Create shipment: pass (tracking number, initial status, initial event)
+3. Assign driver: pass (status → assigned, event logged, visibility granted to driver, non-driver rejected)
+4. Update status: pass (driver pickup → transit; skip/delivered/public transitions rejected; staff note stored)
+5. Live GPS: pass (position + trail stored, dispatcher Realtime channel got location events and shipment update)
+6. Customer tracking: pass (RPC, broadcast channel, privacy fields, browser view)
+7. Proof of delivery: pass (submit, retrieve as staff/customer, public tracking, duplicate rejected)
+8. RLS and roles: pass (70/70 automated checks; customer, driver, other driver, dispatcher, admin, anonymous)
+
 ## Quality checks
 
 - [x] `npx tsc --noEmit` passes
-- [x] `npx vitest run` — 25 tests pass
+- [x] `npx vitest run` — 27 tests pass
 - [x] `npm run build` passes (Next.js 16.4.6, Turbopack)
 - [x] Dev server smoke check: `/`, `/login`, `/signup`, `/track`, `/track/<id>` return 200/307 as expected; protected routes redirect to login
-- [ ] Visual/browser interaction review of the live data views (blocked until migration is applied)
 - [ ] Production deployment (not performed; no platform credentials supplied)

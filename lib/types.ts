@@ -117,6 +117,8 @@ export interface TrackedShipment {
   delivery_address: string | null
   delivery_window: string | null
   manifest_items: ManifestItem[]
+  vehicle_code: string | null
+  driver_name: string | null
   origin_name: string
   origin_lat: number
   origin_lng: number

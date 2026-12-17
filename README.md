@@ -61,6 +61,7 @@ lib/
   image.ts                       -> proof-of-delivery photo resize
 supabase/migrations/0001_init.sql -> schema, RLS, RPCs, triggers, realtime publication
 supabase/migrations/0002_grants.sql -> table privileges for signed-in users
+supabase/migrations/0003_track_public_fields.sql -> driver name + vehicle code in public tracking
 proxy.ts                         -> Next 16 session refresh + route protection
 ```
 
@@ -75,10 +76,11 @@ proxy.ts                         -> Next 16 session refresh + route protection
 
 Open your Supabase project, go to **SQL Editor → New query**, paste the full contents of
 `supabase/migrations/0001_init.sql`, and click **Run**. Then run `supabase/migrations/0002_grants.sql`
-the same way (skip it if `0001_init.sql` was run after these grants were added). Both scripts are
-idempotent and can be re-run.
+and `supabase/migrations/0003_track_public_fields.sql` the same way (skip them if `0001_init.sql` was
+run after these changes were added). All scripts are idempotent and can be re-run.
 
-Existing databases created before the grants fix must run `0002_grants.sql` once.
+Existing databases created before these fixes must run `0002_grants.sql` and
+`0003_track_public_fields.sql` once.
 
 Alternatively, with the Supabase CLI:
 
@@ -113,15 +115,42 @@ Open http://127.0.0.1:3000.
 ### 5. Create the first admin (bootstrap)
 
 1. Sign up in the app. Choose **Customer** or **Driver** (the signup trigger only allows those two).
-2. In the Supabase SQL Editor, promote your account:
+2. In the Supabase SQL Editor, promote your account inside one transaction. The role-protection
+trigger checks `auth.uid()`, which is empty in the SQL Editor, so the trigger must be disabled for this
+single statement and enabled again before commit:
 
 ```sql
+begin;
+
+-- Only the table owner (postgres) can run ALTER TABLE. The exclusive lock is
+-- held until COMMIT, so no other session can write to profiles in between.
+alter table public.profiles
+  disable trigger profiles_prevent_privilege_change;
+
 update public.profiles
 set role = 'admin'
 where id = (select id from auth.users where email = 'you@example.com');
+
+alter table public.profiles
+  enable trigger profiles_prevent_privilege_change;
+
+commit;
 ```
 
-3. Sign in again and open `/admin` to give other users the Dispatcher or Admin role.
+If the transaction reports an error, the database rolls it back, including the trigger change. Verify
+the trigger is enabled with:
+
+```sql
+select tgname, tgenabled
+from pg_trigger
+where tgrelid = 'public.profiles'::regclass
+  and not tgisinternal;
+```
+
+`tgenabled` must be `O` (enabled). Do not continue until it is.
+
+3. Sign in again and open `/admin` to give other users the Dispatcher or Admin role. After this first
+   admin exists, use `/admin` or the `admin_set_role` RPC; do not disable the trigger again.
 
 If Supabase email confirmation is enabled, confirm the email before signing in. For quick demos you can
 disable **Confirm email** in **Authentication → Providers → Email**.
@@ -157,7 +186,7 @@ npm test           # vitest unit tests (geo, risk, shipment view)
 1. Import the repository in Vercel. Framework preset: Next.js (auto-detected).
 2. Add environment variables in the Vercel project settings:
    `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
-3. Apply `supabase/migrations/0001_init.sql` and `0002_grants.sql` to the production Supabase project (see step 2).
+3. Apply `supabase/migrations/0001_init.sql`, `0002_grants.sql` and `0003_track_public_fields.sql` to the production Supabase project (see step 2).
 4. In Supabase **Authentication → URL Configuration**, add your production URL to Site URL and
    Redirect URLs.
 5. Deploy. Build command `npm run build`, output is handled by Next.js.
@@ -167,12 +196,19 @@ Deployment has not been performed from this environment. No paid services are re
 ## Testing status
 
 - `npm run typecheck`: passes.
-- `npm test`: 25 unit tests pass (distance/ETA math, delay-risk rules, status mapping/progress).
+- `npm test`: 27 unit tests pass (distance/ETA math, delay-risk rules, status mapping/progress, public tracking fields).
 - `npm run build`: passes.
 - Verified manually on the dev server: `/`, `/login`, `/signup`, `/track`, `/track/<id>` render; protected
   routes (`/dashboard*`, `/admin`) redirect to `/login?next=…` when signed out.
-- **Not yet verified end to end:** database writes, auth flows, realtime updates and the driver →
-  dispatcher → customer flow require the migration to be applied to the live Supabase project.
+- Verified against the live Supabase project with test accounts (70 API checks): signup and login,
+  shipment creation, driver assignment, status transitions and guards, live GPS inserts, Realtime
+  `postgres_changes` to the dispatcher channel, Realtime broadcast to the public tracking channel,
+  public tracking RPC, proof of delivery submit/retrieve, and RLS/role boundaries (customer, driver,
+  other driver, dispatcher, admin, anonymous).
+- Verified in the browser: `/track/<tracking-number>` renders live tracking data, proof of delivery,
+  signature, photo, progress stepper and status history.
+- The dispatcher console and driver portal were verified through the same API calls and Realtime
+  channels they use; they were not clicked through in a browser.
 
 ## Known limitations and assumptions
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { formatCoords, routeProgress, toUiShipment, totalQuantity, uiStatusFor } from './shipment-view'
-import type { Shipment } from './types'
+import { formatCoords, routeProgress, toUiShipment, totalQuantity, trackedToUi, uiStatusFor } from './shipment-view'
+import type { Shipment, TrackedShipment } from './types'
 
 const BASE: Shipment = {
   id: 'uuid-1',
@@ -91,6 +91,74 @@ describe('toUiShipment', () => {
     const ui = toUiShipment(BASE, null)
     expect(ui.driver).toBe('Unassigned')
     expect(ui.risk.reasons.join(' ')).toMatch(/No driver/)
+  })
+})
+
+describe('trackedToUi', () => {
+  it('shows the assigned driver name and vehicle code from public tracking data', () => {
+    const tracked: TrackedShipment = {
+      tracking_number: BASE.tracking_number,
+      status: 'in_transit',
+      client_name: BASE.client_name,
+      contact_name: BASE.contact_name,
+      delivery_address: BASE.delivery_address,
+      delivery_window: BASE.delivery_window,
+      manifest_items: BASE.manifest_items,
+      vehicle_code: 'VAN-07',
+      driver_name: 'Darryl Philbin',
+      origin_name: BASE.origin_name,
+      origin_lat: BASE.origin_lat,
+      origin_lng: BASE.origin_lng,
+      destination_name: BASE.destination_name,
+      destination_lat: BASE.destination_lat,
+      destination_lng: BASE.destination_lng,
+      current_lat: 41.35,
+      current_lng: -75.75,
+      last_location_at: '2026-01-01T10:05:00Z',
+      estimated_delivery_at: null,
+      created_at: BASE.created_at,
+      updated_at: BASE.updated_at,
+      route: null,
+      events: [],
+      locations: [],
+      proof_of_delivery: null,
+    }
+    const ui = trackedToUi(tracked)
+    expect(ui.driver).toBe('Darryl Philbin')
+    expect(ui.vehicle).toBe('VAN-07')
+  })
+
+  it('falls back to Unassigned when the RPC has no driver', () => {
+    const tracked = {
+      tracking_number: BASE.tracking_number,
+      status: 'created',
+      client_name: BASE.client_name,
+      contact_name: null,
+      delivery_address: null,
+      delivery_window: null,
+      manifest_items: [],
+      vehicle_code: null,
+      driver_name: null,
+      origin_name: BASE.origin_name,
+      origin_lat: BASE.origin_lat,
+      origin_lng: BASE.origin_lng,
+      destination_name: BASE.destination_name,
+      destination_lat: BASE.destination_lat,
+      destination_lng: BASE.destination_lng,
+      current_lat: null,
+      current_lng: null,
+      last_location_at: null,
+      estimated_delivery_at: null,
+      created_at: BASE.created_at,
+      updated_at: BASE.updated_at,
+      route: null,
+      events: [],
+      locations: [],
+      proof_of_delivery: null,
+    } satisfies TrackedShipment
+    const ui = trackedToUi(tracked)
+    expect(ui.driver).toBe('Unassigned')
+    expect(ui.vehicle).toBe('—')
   })
 })
 

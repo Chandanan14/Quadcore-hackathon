@@ -146,7 +146,7 @@ export function trackedToUi(tracked: TrackedShipment, now: Date = new Date()): U
     destination_lat: tracked.destination_lat,
     destination_lng: tracked.destination_lng,
     manifest_items: tracked.manifest_items ?? [],
-    vehicle_code: null,
+    vehicle_code: tracked.vehicle_code ?? null,
     status: tracked.status,
     current_lat: tracked.current_lat,
     current_lng: tracked.current_lng,
@@ -158,7 +158,7 @@ export function trackedToUi(tracked: TrackedShipment, now: Date = new Date()): U
     created_at: tracked.created_at,
     updated_at: tracked.updated_at,
   }
-  const ui = toUiShipment(shipment, null, now)
+  const ui = toUiShipment(shipment, tracked.driver_name ?? null, now)
   return {
     ...ui,
     eta:
