@@ -91,7 +91,7 @@ select
   d::date,
   greatest(
     0,
-    round(v.base_demand * (1 + ((((current_date - d::date)::int * 2 + v.offset) % 5) - 2) * 0.10))
+    round(v.base_demand * (1 + ((((current_date - d::date)::int * 2 + v.demand_offset) % 5) - 2) * 0.10))
   )::int
 from (values
   ('DT-A4-80-SCR', 22, 0),
@@ -105,7 +105,7 @@ from (values
   ('DT-ENV-DL-NYC', 9, 4),
   ('DT-TONER-BLK-NYC', 2, 0),
   ('DT-STICKY-3X3-NYC', 4, 1)
-) as v(sku, base_demand, offset)
+) as v(sku, base_demand, demand_offset)
 join public.inventory_items i on i.sku = v.sku
 cross join generate_series(current_date - 13, current_date, interval '1 day') as d
 on conflict (item_id, usage_date) do nothing;
